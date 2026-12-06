@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>SHARESCREEN // P2P BROADCAST TELEMETRY DECK</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS WebRTC P2P -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #000000;
+      --bg-obsidian: #050507;
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --border-active: rgba(34, 211, 238, 0.45);
+    }
+
+    * {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    html, body {
+      background-color: var(--bg-void);
+      color: #f4f4f5;
+      overflow-x: hidden;
+    }
+
+    /* Ultra-thin Scrollbar */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: #000000; }
+    ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 2px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+
+    /* Obsidian Glass Panels */
+    .deck-panel {
+      background-color: var(--bg-obsidian);
+      border: 1px solid var(--border-hairline);
+      backdrop-filter: blur(20px);
+    }
+
+    .deck-input {
+      background-color: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .deck-input:focus {
+      outline: none;
+      border-color: rgba(34, 211, 238, 0.55);
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.2);
+    }
+
+    /* Subtle Technical Grid Pattern inside Empty Monitor */
+    .monitor-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    /* Corner Viewfinder Brackets */
+    .bracket {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      pointer-events: none;
+      z-index: 25;
+      border-color: rgba(255, 255, 255, 0.28);
+      transition: border-color 0.3s ease;
+    }
+    .group:hover .bracket {
+      border-color: rgba(34, 211, 238, 0.65);
+    }
+    .bracket-tl { top: 10px; left: 10px; border-top: 1.5px solid; border-left: 1.5px solid; }
+    .bracket-tr { top: 10px; right: 10px; border-top: 1.5px solid; border-right: 1.5px solid; }
+    .bracket-bl { bottom: 10px; left: 10px; border-bottom: 1.5px solid; border-left: 1.5px solid; }
+    .bracket-br { bottom: 10px; right: 10px; border-bottom: 1.5px solid; border-right: 1.5px solid; }
+
+    /* Theater / Edge-to-Edge Mode (100dvh) for iOS & iPadOS */
+    body.theater-active {
+      overflow: hidden !important;
+      height: 100dvh !important;
+    }
+    body.theater-active header,
+    body.theater-active #sidebarPanel,
+    body.theater-active #bottomToolbar {
+      display: none !important;
+    }
+    body.theater-active main {
+      padding: 0 !important;
+      max-width: 100% !important;
+      height: 100dvh !important;
+    }
+    body.theater-active #mainGrid {
+      display: block !important;
+      height: 100dvh !important;
+    }
+    body.theater-active #stageColumn {
+      height: 100dvh !important;
+    }
+    body.theater-active #videoStageWrapper {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100dvh !important;
+      border-radius: 0 !important;
+      border: none !important;
+      z-index: 9999 !important;
+      background: #000000 !important;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    /* Tactical Broadcast Cue Animation */
+    @keyframes cueSlideIn {
+      0% { transform: translateY(16px) scale(0.95); opacity: 0; }
+      12% { transform: translateY(0) scale(1); opacity: 1; }
+      85% { transform: translateY(0) scale(1); opacity: 1; }
+      100% { transform: translateY(-14px) scale(0.97); opacity: 0; }
+    }
+    .cue-banner-item {
+      animation: cueSlideIn 3.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Tactical Laser Reticle */
+    .laser-reticle {
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 45;
+      transition: left 0.03s linear, top 0.03s linear;
+    }
+    .laser-reticle::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border: 1.5px solid #22d3ee;
+      border-radius: 9999px;
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.8), inset 0 0 8px rgba(34, 211, 238, 0.4);
+    }
+    .laser-reticle::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 5px;
+      height: 5px;
+      background: #ffffff;
+      border-radius: 9999px;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 8px #22d3ee;
+    }
+
+    /* Shutter Flash Effect */
+    @keyframes shutterFlash {
+      0% { opacity: 0.85; }
+      100% { opacity: 0; }
+    }
+    .shutter-active {
+      animation: shutterFlash 0.32s ease-out forwards;
+    }
+
+    @keyframes pulseSignal {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+    .signal-blink {
+      animation: pulseSignal 1.2s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-black text-zinc-100 selection:bg-cyan-500/20 selection:text-cyan-200">
+
+  <!-- TOP TELEMETRY HEADER -->
+  <header class="border-b border-white/[0.08] bg-black/95 backdrop-blur-2xl sticky top-0 z-30">
+    <div class="max-w-[1480px] mx-auto px-4 sm:px-6 h-15 py-2.5 flex items-center justify-between gap-3">
+      <!-- System Identity -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-[#09090d] border border-white/[0.14] flex items-center justify-center relative overflow-hidden">
+          <div class="absolute inset-0 bg-gradient-to-tr from-cyan-500/15 to-transparent"></div>
+          <svg class="w-4 h-4 text-cyan-400 relative z-10" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+            <circle cx="19" cy="18" r="2" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-sm sm:text-base tracking-wider uppercase text-white">SHARESCREEN</span>
+            <span class="font-mono-tech text-[10px] font-semibold px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/25">DECK // v4.2</span>
+          </div>
+          <p class="font-mono-tech text-[10px] text-zinc-500 hidden sm:block tracking-wide">WEBRTC P2P ZERO-SERVER TELEMETRY</p>
+        </div>
+      </div>
+
+      <!-- Dual-Role Mode Switcher -->
+      <div class="flex items-center bg-[#070709] p-1 rounded-lg border border-white/[0.08]">
+        <button id="tabPresenter" onclick="switchRole('presenter')" class="font-mono-tech px-3 sm:px-4 py-1.5 rounded-md text-[11px] sm:text-xs font-bold tracking-wider transition-all bg-white text-black shadow">
+          TRANSMIT
+        </button>
+        <button id="tabViewer" onclick="switchRole('viewer')" class="font-mono-tech px-3 sm:px-4 py-1.5 rounded-md text-[11px] sm:text-xs font-bold tracking-wider transition-all text-zinc-400 hover:text-white">
+          RECEIVE
+        </button>
+      </div>
+
+      <!-- Node Link Telemetry -->
+      <div class="flex items-center gap-2.5">
+        <div class="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#070709] border border-white/[0.07] font-mono-tech text-[11px] text-zinc-400">
+          <span class="text-zinc-600">ICE:</span>
+          <span class="text-zinc-200">STUN-P2P</span>
+        </div>
+        <div id="networkBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#070709] border border-white/[0.08] font-mono-tech text-[11px] font-semibold text-zinc-300">
+          <span id="networkDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="networkText" class="hidden md:inline">SYNCING NODE...</span>
+          <span id="networkTextMobile" class="md:hidden">SYNC</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONSOLE GRID -->
+  <main class="flex-1 max-w-[1480px] w-full mx-auto px-4 sm:px-6 py-4 sm:py-5">
+    <div id="mainGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- PRIMARY MONITOR STAGE (8 COLS) -->
+      <div id="stageColumn" class="lg:col-span-8 flex flex-col gap-3.5">
+
+        <!-- VIDEO TELEMETRY VIEWPORT -->
+        <div id="videoStageWrapper" class="relative w-full aspect-video bg-black rounded-xl border border-white/[0.1] overflow-hidden shadow-[0_0_60px_rgba(0,0,0,1)] group select-none">
+
+          <!-- Viewfinder Corner Crosshairs -->
+          <div class="bracket bracket-tl"></div>
+          <div class="bracket bracket-tr"></div>
+          <div class="bracket bracket-bl"></div>
+          <div class="bracket bracket-br"></div>
+
+          <!-- Shutter Flash Overlay -->
+          <div id="shutterOverlay" class="hidden absolute inset-0 bg-white z-50 pointer-events-none"></div>
+
+          <!-- Video Feed Element (playsinline + webkit-playsinline for iOS/iPadOS) -->
+          <video id="screenVideo" autoplay playsinline webkit-playsinline muted class="w-full h-full object-contain bg-black"></video>
+
+          <!-- Standby / No-Signal Viewport State -->
+          <div id="emptyStageOverlay" class="absolute inset-0 monitor-grid-bg flex flex-col items-center justify-center p-6 text-center bg-black/95">
+            <div class="w-14 h-14 rounded-xl bg-[#08080b] border border-white/[0.1] flex items-center justify-center mb-4 shadow-inner">
+              <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <div class="font-mono-tech text-[10px] tracking-[0.22em] text-cyan-400/90 uppercase mb-1.5">SIGNAL STATUS // STANDBY</div>
+            <h2 id="emptyTitle" class="text-base sm:text-xl font-bold text-white mb-1.5 tracking-tight">TRANSMITTER READY</h2>
+            <p id="emptyDesc" class="text-xs sm:text-sm text-zinc-500 max-w-md mb-6 leading-relaxed">Pilih sumber layar penuh, jendela aplikasi spesifik (Window), atau tab browser untuk mulai menyiarkan sinyal video P2P.</p>
+            <button id="heroStartBtn" onclick="startScreenShare()" class="font-mono-tech px-5 py-3 rounded-lg bg-white hover:bg-zinc-200 text-black font-bold text-xs tracking-wider uppercase shadow-[0_0_25px_rgba(255,255,255,0.12)] transition-all active:scale-95 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-black"></span>
+              INITIALIZE CAPTURE
+            </button>
+          </div>
+
+          <!-- iOS Safari Autoplay Gate Fallback -->
+          <div id="iosTapToPlayOverlay" class="hidden absolute inset-0 z-30 bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+            <button onclick="forcePlayVideo()" class="font-mono-tech px-6 py-3.5 rounded-lg bg-cyan-400 text-black font-extrabold text-xs tracking-wider uppercase shadow-[0_0_30px_rgba(34,211,238,0.35)] flex items-center gap-2.5 active:scale-95">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              TAP TO INITIALIZE FEED
+            </button>
+            <p class="font-mono-tech text-[11px] text-zinc-400 mt-3">iOS SAFARI HARDWARE DECODER LOCK — TAP TO ENGAGE</p>
+          </div>
+
+          <!-- TOP TELEMETRY BAR -->
+          <div class="absolute top-3.5 left-4 right-4 flex items-center justify-between gap-2 pointer-events-none z-20">
+            <div class="flex items-center gap-2 flex-wrap">
+              <!-- ON AIR Badge -->
+              <div id="liveIndicator" class="hidden items-center gap-1.5 px-2.5 py-1 rounded bg-rose-600/95 text-white font-mono-tech text-[10px] font-bold tracking-widest shadow">
+                <span class="w-1.5 h-1.5 rounded-full bg-white signal-blink"></span>
+                ON AIR
+              </div>
+
+              <!-- REC Timecode Badge -->
+              <div id="recIndicator" class="hidden items-center gap-1.5 px-2.5 py-1 rounded bg-black/90 border border-rose-500/40 backdrop-blur-md text-rose-400 font-mono-tech text-[10px] font-bold tracking-wider">
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-500 signal-blink"></span>
+                REC <span id="recTimer">00:00:00</span>
+              </div>
+
+              <!-- Resolution & FPS Telemetry -->
+              <div id="streamStatsBadge" class="hidden px-2.5 py-1 rounded bg-black/85 border border-white/[0.1] backdrop-blur-md font-mono-tech text-[10px] font-medium text-cyan-300 tracking-wider">
+                1920x1080 // 60FPS
+              </div>
+            </div>
+
+            <!-- Exit Theater Mode Button -->
+            <button id="exitTheaterTopBtn" onclick="toggleTheaterMode(false)" class="hidden pointer-events-auto font-mono-tech px-3 py-1.5 rounded-lg bg-zinc-950/90 hover:bg-zinc-900 border border-white/20 text-white text-[11px] font-bold tracking-wider uppercase shadow-2xl items-center gap-1.5 backdrop-blur-md">
+              <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+              EXIT FULL VIEW
+            </button>
+          </div>
+
+          <!-- Tactical Broadcast Cue Overlay Container -->
+          <div id="cueLayer" class="absolute top-14 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 pointer-events-none z-30 w-full max-w-md px-4"></div>
+
+          <!-- Tactical Laser Reticle -->
+          <div id="remoteLaserDot" class="laser-reticle hidden"></div>
+
+          <!-- BOTTOM FLOATING TELEMETRY CONTROLS -->
+          <div class="absolute bottom-3.5 left-4 right-4 flex items-center justify-between gap-2 z-20">
+            <!-- Left: Audio & Tactical Broadcast Cues -->
+            <div class="flex items-center gap-1 bg-black/85 backdrop-blur-xl border border-white/[0.1] p-1 rounded-lg">
+              <button id="muteToggleBtn" onclick="toggleMuteAudio()" title="Monitor Audio" class="p-2 rounded hover:bg-white/10 text-zinc-200 transition">
+                <svg id="iconMuted" class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                </svg>
+                <svg id="iconUnmuted" class="w-4 h-4 text-cyan-400 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                </svg>
+              </button>
+
+              <div class="h-4 w-[1px] bg-white/10"></div>
+
+              <!-- Tactical Studio Cues -->
+              <button onclick="sendTacticalCue('STAND BY', 'amber')" class="font-mono-tech px-2 py-1 rounded hover:bg-white/10 text-[10px] font-bold text-amber-400 tracking-wider transition">
+                STBY
+              </button>
+              <button onclick="sendTacticalCue('ON POINT', 'cyan')" class="font-mono-tech px-2 py-1 rounded hover:bg-white/10 text-[10px] font-bold text-cyan-400 tracking-wider transition">
+                SYNC
+              </button>
+              <button onclick="sendTacticalCue('NEXT SLIDE', 'emerald')" class="font-mono-tech px-2 py-1 rounded hover:bg-white/10 text-[10px] font-bold text-emerald-400 tracking-wider transition hidden sm:inline-block">
+                NEXT
+              </button>
+            </div>
+
+            <!-- Right: Frame Grab, Theater (100dvh), Smart Fullscreen -->
+            <div class="flex items-center gap-1.5 bg-black/85 backdrop-blur-xl border border-white/[0.1] p-1 rounded-lg">
+              <!-- PNG Frame Grab -->
+              <button onclick="takeScreenshot()" title="Frame Grab (PNG)" class="p-2 rounded hover:bg-white/10 text-zinc-300 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                  <circle cx="12" cy="13" r="3" />
+                </svg>
+              </button>
+
+              <!-- Edge-to-Edge Theater Mode (100dvh for iPhone/iPad) -->
+              <button id="theaterBtn" onclick="toggleTheaterMode()" title="Edge-to-Edge Viewport (100dvh)" class="font-mono-tech px-2.5 py-1.5 rounded hover:bg-white/10 text-zinc-200 text-[11px] font-bold tracking-wider flex items-center gap-1.5 transition">
+                <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <rect x="2" y="4" width="20" height="16" rx="1.5" />
+                  <path d="M6 8h12v8H6z" />
+                </svg>
+                <span class="hidden sm:inline">EDGE</span>
+              </button>
+
+              <!-- Native Fullscreen (iOS Safari webkitEnterFullscreen + Desktop) -->
+              <button id="fullscreenBtn" onclick="toggleSmartFullscreen()" title="Fullscreen" class="font-mono-tech px-3 py-1.5 rounded bg-white text-black hover:bg-zinc-200 text-[11px] font-extrabold tracking-wider flex items-center gap-1.5 transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                </svg>
+                <span>FULLSCREEN</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- BROADCAST CONTROL DECK BAR -->
+        <div id="bottomToolbar" class="deck-panel rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <!-- Transmitter Capture Actions -->
+          <div id="presenterActionGroup" class="flex flex-wrap items-center gap-2">
+            <button id="btnStartShare" onclick="startScreenShare()" class="font-mono-tech px-4 py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-black font-bold text-xs tracking-wider uppercase flex items-center gap-2 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              SELECT SOURCE / WINDOW
+            </button>
+
+            <button id="btnStopShare" onclick="stopScreenShare()" disabled class="font-mono-tech px-3.5 py-2.5 rounded-lg bg-black text-zinc-500 border border-white/[0.08] disabled:opacity-35 hover:bg-rose-600 hover:text-white hover:border-rose-600 font-bold text-xs tracking-wider uppercase transition">
+              TERMINATE
+            </button>
+          </div>
+
+          <!-- Auxiliary Broadcast Tools -->
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnRecord" onclick="toggleRecording()" class="font-mono-tech px-3.5 py-2.5 rounded-lg bg-black hover:bg-zinc-900 border border-white/[0.1] text-zinc-200 font-bold text-xs tracking-wider uppercase flex items-center gap-2 transition">
+              <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+              <span id="btnRecordLabel">REC WEBM</span>
+            </button>
+
+            <button id="btnLaser" onclick="toggleLaserMode()" class="font-mono-tech px-3.5 py-2.5 rounded-lg bg-black hover:bg-zinc-900 border border-white/[0.1] text-zinc-200 font-bold text-xs tracking-wider uppercase flex items-center gap-2 transition">
+              <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+              <span>RETICLE: <strong id="laserStateText" class="text-zinc-400">OFF</strong></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- RECORDING EXPORT BAR -->
+        <div id="recordingResultCard" class="hidden deck-panel border-emerald-500/35 rounded-xl p-3.5 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <div class="font-mono-tech px-2.5 py-1.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-bold text-[11px]">WEBM</div>
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-white">CAPTURE BUFFER READY</h4>
+              <p id="recordingMetaText" class="font-mono-tech text-[11px] text-zinc-400">00:00:00 // 0.00 MB</p>
+            </div>
+          </div>
+          <a id="downloadRecLink" download="sharescreen-capture.webm" class="font-mono-tech px-4 py-2 rounded-lg bg-white hover:bg-zinc-200 text-black font-bold text-xs uppercase tracking-wider transition">
+            EXPORT FILE
+          </a>
+        </div>
+      </div>
+
+      <!-- RIGHT TELEMETRY & COMMS COLUMN (4 COLS) -->
+      <aside id="sidebarPanel" class="lg:col-span-4 flex flex-col gap-4">
+
+        <!-- MODULE 1: NODE ROUTING & ENCODING -->
+        <div class="deck-panel rounded-xl p-4 sm:p-5">
+          <!-- TRANSMIT (PRESENTER) MODULE -->
+          <div id="presenterRoomBox">
+            <div class="flex items-center justify-between mb-3.5">
+              <h3 class="font-mono-tech font-bold text-xs uppercase tracking-widest text-zinc-300 flex items-center gap-2">
+                <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+                NODE IDENTIFIER
+              </h3>
+              <span id="viewerCountBadge" class="font-mono-tech text-[11px] font-semibold px-2.5 py-0.5 rounded bg-black text-cyan-400 border border-white/[0.08]">
+                0 RECEIVERS
+              </span>
+            </div>
+
+            <div class="bg-black border border-white/[0.09] rounded-lg p-3.5 flex items-center justify-between gap-2 mb-3">
+              <div>
+                <p class="font-mono-tech text-[9px] uppercase tracking-[0.2em] text-zinc-500 font-semibold">CHANNEL ID</p>
+                <p id="myRoomIdDisplay" class="font-mono-tech text-lg sm:text-xl font-bold tracking-[0.18em] text-white mt-0.5">--------</p>
+              </div>
+              <button onclick="copyRoomCode()" class="font-mono-tech px-3 py-2 rounded bg-zinc-900 hover:bg-zinc-800 border border-white/[0.1] text-[11px] font-bold text-zinc-200 uppercase tracking-wider transition">
+                COPY ID
+              </button>
+            </div>
+
+            <button onclick="copyInviteLink()" class="font-mono-tech w-full py-2.5 px-4 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-2 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+              </svg>
+              COPY DIRECT VIEWER LINK
+            </button>
+
+            <!-- Encoder Telemetry Profiles -->
+            <div class="mt-4 pt-4 border-t border-white/[0.07] grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="font-mono-tech block text-[10px] uppercase tracking-wider text-zinc-500 mb-1.5">VIDEO PROFILE</label>
+                <select id="qualitySelect" class="font-mono-tech w-full deck-input rounded-lg px-2.5 py-2 text-[11px] font-semibold text-zinc-200">
+                  <option value="1080p60">1080P // 60FPS</option>
+                  <option value="1080p30" selected>1080P // 30FPS</option>
+                  <option value="720p30">720P // LOW-LAT</option>
+                </select>
+              </div>
+              <div>
+                <label class="font-mono-tech block text-[10px] uppercase tracking-wider text-zinc-500 mb-1.5">SYSTEM AUDIO</label>
+                <select id="audioSelect" class="font-mono-tech w-full deck-input rounded-lg px-2.5 py-2 text-[11px] font-semibold text-zinc-200">
+                  <option value="true" selected>ENABLED (PCM)</option>
+                  <option value="false">MUTED / OFF</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- RECEIVE (VIEWER) MODULE -->
+          <div id="viewerRoomBox" class="hidden">
+            <h3 class="font-mono-tech font-bold text-xs uppercase tracking-widest text-zinc-300 mb-1.5 flex items-center gap-2">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              CONNECT TO TRANSMITTER
+            </h3>
+            <p class="text-xs text-zinc-500 mb-3.5 leading-relaxed">Masukkan Channel ID dari perangkat pengirim untuk mengunci sinyal video P2P.</p>
+
+            <div class="flex gap-2">
+              <input id="joinRoomInput" type="text" placeholder="SHD-8492" class="font-mono-tech flex-1 deck-input rounded-lg px-3.5 py-2.5 text-sm font-bold uppercase tracking-widest text-white placeholder:text-zinc-700" />
+              <button id="joinRoomBtn" onclick="connectToPresenter()" class="font-mono-tech px-4 py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-black font-extrabold text-xs uppercase tracking-wider transition">
+                LINK
+              </button>
+            </div>
+            <p id="viewerStatusMsg" class="font-mono-tech text-[11px] text-cyan-400/90 mt-2.5"></p>
+          </div>
+        </div>
+
+        <!-- MODULE 2: ENCRYPTED P2P TELEMETRY COMMS -->
+        <div class="deck-panel rounded-xl p-4 sm:p-5 flex flex-col h-[340px]">
+          <div class="flex items-center justify-between pb-3 border-b border-white/[0.07]">
+            <h3 class="font-mono-tech font-bold text-xs uppercase tracking-widest text-zinc-300">COMMS & LOG</h3>
+            <span class="font-mono-tech text-[10px] tracking-wider text-emerald-400/80 font-semibold">DTLS-SRTP</span>
+          </div>
+
+          <div id="chatMessages" class="flex-1 overflow-y-auto py-3 space-y-2.5 text-xs">
+            <div class="bg-black border border-white/[0.06] rounded-lg p-2.5 font-mono-tech text-[11px] text-zinc-400 leading-relaxed">
+              [SYS] P2P DataChannel initialized. Direct peer-to-peer messaging active.
+            </div>
+          </div>
+
+          <form onsubmit="sendChatMessage(event)" class="pt-2.5 border-t border-white/[0.07] flex gap-2">
+            <input id="chatInput" type="text" placeholder="Transmit message..." class="deck-input flex-1 rounded-lg px-3 py-2 text-xs text-white placeholder:text-zinc-600" />
+            <button type="submit" class="font-mono-tech px-3.5 py-2 rounded-lg bg-white hover:bg-zinc-200 text-black font-bold text-xs uppercase tracking-wider transition">
+              SEND
+            </button>
+          </form>
+        </div>
+
+      </aside>
+    </div>
+  </main>
+
+  <!-- TELEMETRY TOAST -->
+  <div id="toastBox" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[10000] pointer-events-none transition-all duration-300 opacity-0 translate-y-3">
+    <div id="toastText" class="font-mono-tech px-4 py-2.5 rounded-lg bg-[#08080b]/95 border border-cyan-500/35 text-cyan-200 text-xs font-semibold tracking-wide shadow-2xl backdrop-blur-xl"></div>
+  </div>
+
+  <script>
+    // ==========================================
+    // STATE & PEERJS WEBRTC CONFIGURATION
+    // ==========================================
+    let peer = null;
+    let myPeerId = '';
+    let currentRole = 'presenter';
+    let localStream = null;
+    let activeCalls = new Map();
+    let dataConnections = new Map();
+    let viewerConnection = null;
+
+    // Recording, Laser & Viewport State
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let recInterval = null;
+    let recSeconds = 0;
+    let laserEnabled = false;
+    let isTheaterMode = false;
+
+    const videoEl = document.getElementById('screenVideo');
+    const stageWrapper = document.getElementById('videoStageWrapper');
+
+    // Generate clean alphanumeric channel ID (e.g., SHD-8492)
+    function generateRoomId() {
+      const num = Math.floor(1000 + Math.random() * 9000);
+      return `SHD-${num}`;
+    }
+
+    function initPeer(customId = null) {
+      if (peer) {
+        try { peer.destroy(); } catch (e) {}
+      }
+
+      const idToUse = customId || generateRoomId();
+      peer = new Peer(idToUse, {
+        debug: 1,
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' }
+          ]
+        }
+      });
+
+      peer.on('open', (id) => {
+        myPeerId = id;
+        document.getElementById('myRoomIdDisplay').textContent = id;
+        updateNetworkStatus('online', 'NODE ONLINE');
+
+        // Auto-detect ?room= URL parameter for Viewer mode
+        const urlParams = new URLSearchParams(window.location.search);
+        const targetRoom = urlParams.get('room');
+        if (targetRoom && currentRole === 'viewer') {
+          document.getElementById('joinRoomInput').value = targetRoom.toUpperCase();
+          connectToPresenter();
+        }
+      });
+
+      peer.on('call', (call) => {
+        if (localStream) {
+          call.answer(localStream);
+        } else {
+          call.answer();
+        }
+        activeCalls.set(call.peer, call);
+        updateViewerCount();
+
+        call.on('close', () => {
+          activeCalls.delete(call.peer);
+          updateViewerCount();
+        });
+      });
+
+      peer.on('connection', (conn) => {
+        setupDataConnection(conn);
+      });
+
+      peer.on('error', (err) => {
+        console.error('PeerJS Error:', err);
+        if (err.type === 'unavailable-id') {
+          initPeer(generateRoomId());
+        } else if (err.type === 'peer-unavailable') {
+          showToast('ERR: CHANNEL ID NOT FOUND OR OFFLINE');
+          document.getElementById('viewerStatusMsg').textContent = 'CHANNEL UNREACHABLE.';
+        } else {
+          updateNetworkStatus('error', 'LINK DROPPED');
+        }
+      });
+    }
+
+    function updateNetworkStatus(state, label) {
+      const dot = document.getElementById('networkDot');
+      const txt = document.getElementById('networkText');
+      const txtM = document.getElementById('networkTextMobile');
+      txt.textContent = label;
+      txtM.textContent = state === 'online' ? 'ONLINE' : 'ERR';
+
+      dot.className = 'w-2 h-2 rounded-full ' + (
+        state === 'online' ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]' :
+        state === 'error' ? 'bg-rose-500' : 'bg-amber-400'
+      );
+    }
+
+    // ==========================================
+    // WORKSPACE ROLE SWITCHER (TRANSMIT / RECEIVE)
+    // ==========================================
+    function switchRole(role) {
+      currentRole = role;
+      const tabP = document.getElementById('tabPresenter');
+      const tabV = document.getElementById('tabViewer');
+
+      if (role === 'presenter') {
+        tabP.className = 'font-mono-tech px-3 sm:px-4 py-1.5 rounded-md text-[11px] sm:text-xs font-bold tracking-wider transition-all bg-white text-black shadow';
+        tabV.className = 'font-mono-tech px-3 sm:px-4 py-1.5 rounded-md text-[11px] sm:text-xs font-bold tracking-wider transition-all text-zinc-400 hover:text-white';
+        document.getElementById('presenterRoomBox').classList.remove('hidden');
+        document.getElementById('viewerRoomBox').classList.add('hidden');
+        document.getElementById('presenterActionGroup').classList.remove('hidden');
+        document.getElementById('heroStartBtn').classList.remove('hidden');
+        document.getElementById('emptyTitle').textContent = 'TRANSMITTER READY';
+        document.getElementById('emptyDesc').textContent = 'Pilih sumber layar penuh, jendela aplikasi spesifik (Window), atau tab browser untuk mulai menyiarkan sinyal video P2P.';
+      } else {
+        tabV.className = 'font-mono-tech px-3 sm:px-4 py-1.5 rounded-md text-[11px] sm:text-xs font-bold tracking-wider transition-all bg-white text-black shadow';
+        tabP.className = 'font-mono-tech px-3 sm:px-4 py-1.5 rounded-md text-[11px] sm:text-xs font-bold tracking-wider transition-all text-zinc-400 hover:text-white';
+        document.getElementById('presenterRoomBox').classList.add('hidden');
+        document.getElementById('viewerRoomBox').classList.remove('hidden');
+        document.getElementById('presenterActionGroup').classList.add('hidden');
+        document.getElementById('heroStartBtn').classList.add('hidden');
+        document.getElementById('emptyTitle').textContent = 'RECEIVER STANDBY';
+        document.getElementById('emptyDesc').textContent = 'Masukkan Channel ID pada modul koneksi atau buka tautan langsung dari Transmitter untuk menerima feed.';
+      }
+    }
+
+    // ==========================================
+    // TRANSMITTER: SCREEN / WINDOW / TAB CAPTURE
+    // ==========================================
+    async function startScreenShare() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        showToast('CAPTURE API UNSUPPORTED ON THIS DEVICE');
+        return;
+      }
+
+      const quality = document.getElementById('qualitySelect').value;
+      const includeAudio = document.getElementById('audioSelect').value === 'true';
+
+      let videoConstraints = { cursor: 'always' };
+      if (quality === '1080p60') {
+        videoConstraints = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } };
+      } else if (quality === '1080p30') {
+        videoConstraints = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+      } else {
+        videoConstraints = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: videoConstraints,
+          audio: includeAudio
+        });
+
+        if (localStream) {
+          localStream.getTracks().forEach(t => t.stop());
+        }
+
+        localStream = stream;
+        videoEl.srcObject = stream;
+        videoEl.muted = true;
+
+        document.getElementById('emptyStageOverlay').classList.add('hidden');
+        document.getElementById('liveIndicator').classList.remove('hidden');
+        document.getElementById('liveIndicator').classList.add('flex');
+        document.getElementById('btnStopShare').disabled = false;
+
+        const track = stream.getVideoTracks()[0];
+        const settings = track.getSettings();
+        const statsBadge = document.getElementById('streamStatsBadge');
+        statsBadge.textContent = `${settings.width || 1920}x${settings.height || 1080} // ${Math.round(settings.frameRate || 30)}FPS`;
+        statsBadge.classList.remove('hidden');
+
+        // Push stream to all connected receivers
+        dataConnections.forEach((conn, viewerPeerId) => {
+          const call = peer.call(viewerPeerId, localStream);
+          activeCalls.set(viewerPeerId, call);
+        });
+
+        track.onended = () => {
+          stopScreenShare();
+        };
+
+        logSystemEvent('CAPTURE STREAM ENGAGED // BROADCASTING');
+        showToast('FEED LIVE // TRANSMITTING P2P');
+      } catch (err) {
+        console.warn('Capture aborted:', err);
+      }
+    }
+
+    function stopScreenShare() {
+      if (localStream) {
+        localStream.getTracks().forEach(track => track.stop());
+        localStream = null;
+      }
+      videoEl.srcObject = null;
+      document.getElementById('emptyStageOverlay').classList.remove('hidden');
+      document.getElementById('liveIndicator').classList.add('hidden');
+      document.getElementById('liveIndicator').classList.remove('flex');
+      document.getElementById('streamStatsBadge').classList.add('hidden');
+      document.getElementById('btnStopShare').disabled = true;
+
+      broadcastData({ type: 'stream-stopped' });
+      logSystemEvent('TRANSMISSION TERMINATED');
+      showToast('STREAM TERMINATED');
+    }
+
+    // ==========================================
+    // RECEIVER: CONNECT & iOS/iPadOS AUTOPLAY
+    // ==========================================
+    function connectToPresenter() {
+      const targetId = document.getElementById('joinRoomInput').value.trim().toUpperCase();
+      if (!targetId) {
+        showToast('INPUT TARGET CHANNEL ID');
+        return;
+      }
+
+      document.getElementById('viewerStatusMsg').textContent = `HANDSHAKING WITH ${targetId}...`;
+
+      const conn = peer.connect(targetId, { reliable: true });
+      viewerConnection = conn;
+      setupDataConnection(conn);
+
+      conn.on('open', () => {
+        document.getElementById('viewerStatusMsg').textContent = `LOCKED TO ${targetId} // REQUESTING FEED...`;
+        conn.send({ type: 'request-stream', peerId: myPeerId });
+        logSystemEvent(`LINK ESTABLISHED WITH ${targetId}`);
+      });
+
+      peer.on('call', (incomingCall) => {
+        incomingCall.answer();
+        incomingCall.on('stream', (remoteStream) => {
+          attachRemoteStream(remoteStream);
+        });
+      });
+    }
+
+    function attachRemoteStream(remoteStream) {
+      videoEl.srcObject = remoteStream;
+      videoEl.muted = false;
+      updateMuteIcon();
+
+      document.getElementById('emptyStageOverlay').classList.add('hidden');
+      document.getElementById('liveIndicator').classList.remove('hidden');
+      document.getElementById('liveIndicator').classList.add('flex');
+      document.getElementById('viewerStatusMsg').textContent = 'RECEIVING LIVE TELEMETRY FEED';
+
+      // Autoplay handling with muted fallback for iOS Safari
+      const playPromise = videoEl.play();
+      if (playPromise !== undefined) {
+        playPromise.catch(() => {
+          videoEl.muted = true;
+          updateMuteIcon();
+          videoEl.play().catch(() => {
+            document.getElementById('iosTapToPlayOverlay').classList.remove('hidden');
+          });
+        });
+      }
+    }
+
+    function forcePlayVideo() {
+      videoEl.play().then(() => {
+        document.getElementById('iosTapToPlayOverlay').classList.add('hidden');
+      }).catch(err => {
+        showToast('DECODER ERROR: ' + err.message);
+      });
+    }
+
+    // ==========================================
+    // FULLSCREEN & EDGE-TO-EDGE (iOS / iPadOS)
+    // ==========================================
+    function toggleSmartFullscreen() {
+      // Native Safari iOS/iPadOS video fullscreen
+      if (typeof videoEl.webkitEnterFullscreen === 'function') {
+        try {
+          if (videoEl.webkitDisplayingFullscreen) {
+            videoEl.webkitExitFullscreen();
+          } else {
+            videoEl.webkitEnterFullscreen();
+          }
+          return;
+        } catch (err) {
+          toggleTheaterMode(true);
+          return;
+        }
+      }
+
+      // Desktop & Android Standard Fullscreen API
+      const fsElement = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!fsElement) {
+        if (stageWrapper.requestFullscreen) {
+          stageWrapper.requestFullscreen().catch(() => toggleTheaterMode(true));
+        } else if (stageWrapper.webkitRequestFullscreen) {
+          stageWrapper.webkitRequestFullscreen();
+        } else {
+          toggleTheaterMode(true);
+        }
+      } else {
+        if (document.exitFullscreen) {
+          document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      }
+    }
+
+    function toggleTheaterMode(forceState = null) {
+      isTheaterMode = forceState !== null ? forceState : !isTheaterMode;
+      const exitBtn = document.getElementById('exitTheaterTopBtn');
+
+      if (isTheaterMode) {
+        document.body.classList.add('theater-active');
+        exitBtn.classList.remove('hidden');
+        exitBtn.classList.add('flex');
+        showToast('EDGE-TO-EDGE VIEWPORT ENGAGED');
+      } else {
+        document.body.classList.remove('theater-active');
+        exitBtn.classList.add('hidden');
+        exitBtn.classList.remove('flex');
+      }
+    }
+
+    // ==========================================
+    // P2P DATA CHANNEL (COMMS, RETICLE, CUES)
+    // ==========================================
+    function setupDataConnection(conn) {
+      dataConnections.set(conn.peer, conn);
+      updateViewerCount();
+
+      conn.on('data', (data) => {
+        if (!data || !data.type) return;
+
+        if (data.type === 'request-stream' && currentRole === 'presenter' && localStream) {
+          const call = peer.call(data.peerId, localStream);
+          activeCalls.set(data.peerId, call);
+          logSystemEvent(`RECEIVER CONNECTED [${data.peerId}]`);
+        } else if (data.type === 'chat') {
+          appendChatMessage(data.sender, data.text, false);
+        } else if (data.type === 'cue') {
+          renderTacticalCue(data.label, data.tone);
+        } else if (data.type === 'laser') {
+          renderRemoteLaser(data.x, data.y, data.active);
+        } else if (data.type === 'stream-stopped' && currentRole === 'viewer') {
+          videoEl.srcObject = null;
+          document.getElementById('emptyStageOverlay').classList.remove('hidden');
+          document.getElementById('liveIndicator').classList.add('hidden');
+          logSystemEvent('TRANSMITTER ENDED BROADCAST');
+          showToast('TRANSMISSION ENDED BY HOST');
+        }
+      });
+
+      conn.on('close', () => {
+        dataConnections.delete(conn.peer);
+        activeCalls.delete(conn.peer);
+        updateViewerCount();
+      });
+    }
+
+    function broadcastData(payload) {
+      dataConnections.forEach(conn => {
+        if (conn.open) conn.send(payload);
+      });
+      if (viewerConnection && viewerConnection.open) {
+        viewerConnection.send(payload);
+      }
+    }
+
+    function updateViewerCount() {
+      const count = Math.max(activeCalls.size, dataConnections.size);
+      document.getElementById('viewerCountBadge').textContent = `${count} RECEIVER${count === 1 ? '' : 'S'}`;
+    }
+
+    function sendChatMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const senderLabel = currentRole === 'presenter' ? 'TX-HOST' : 'RX-NODE';
+      appendChatMessage('LOCAL', text, true);
+      broadcastData({ type: 'chat', sender: senderLabel, text });
+      input.value = '';
+    }
+
+    function appendChatMessage(sender, text, isSelf) {
+      const box = document.getElementById('chatMessages');
+      const item = document.createElement('div');
+      item.className = isSelf
+        ? 'ml-5 bg-cyan-500/10 border border-cyan-500/25 rounded-lg p-2.5 text-zinc-100'
+        : 'mr-5 bg-black border border-white/[0.08] rounded-lg p-2.5 text-zinc-200';
+      item.innerHTML = `<div class="font-mono-tech text-[9px] font-bold tracking-wider ${isSelf ? 'text-cyan-400' : 'text-emerald-400'} mb-0.5">[${sender}]</div><div>${escapeHtml(text)}</div>`;
+      box.appendChild(item);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function logSystemEvent(msg) {
+      const box = document.getElementById('chatMessages');
+      const item = document.createElement('div');
+      item.className = 'font-mono-tech text-[10px] text-zinc-500 py-0.5';
+      item.textContent = `> ${msg}`;
+      box.appendChild(item);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    // Tactical Broadcast Cues (replaces casual emojis)
+    function sendTacticalCue(label, tone = 'cyan') {
+      renderTacticalCue(label, tone);
+      broadcastData({ type: 'cue', label, tone });
+    }
+
+    function renderTacticalCue(label, tone) {
+      const layer = document.getElementById('cueLayer');
+      const pill = document.createElement('div');
+
+      const toneStyles = {
+        amber: 'border-amber-500/50 text-amber-300 bg-black/90 shadow-[0_0_20px_rgba(245,158,11,0.25)]',
+        cyan: 'border-cyan-500/50 text-cyan-300 bg-black/90 shadow-[0_0_20px_rgba(34,211,238,0.25)]',
+        emerald: 'border-emerald-500/50 text-emerald-300 bg-black/90 shadow-[0_0_20px_rgba(16,185,129,0.25)]'
+      };
+
+      pill.className = `cue-banner-item font-mono-tech px-4 py-1.5 rounded border text-xs font-bold tracking-[0.2em] uppercase backdrop-blur-xl flex items-center gap-2 ${toneStyles[tone] || toneStyles.cyan}`;
+      pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-current"></span>[CUE: ${escapeHtml(label)}]`;
+      layer.appendChild(pill);
+      setTimeout(() => pill.remove(), 3500);
+    }
+
+    // Precision Laser Reticle
+    function toggleLaserMode() {
+      laserEnabled = !laserEnabled;
+      const stateEl = document.getElementById('laserStateText');
+      stateEl.textContent = laserEnabled ? 'ON' : 'OFF';
+      stateEl.className = laserEnabled ? 'text-cyan-400' : 'text-zinc-400';
+      document.getElementById('btnLaser').classList.toggle('border-cyan-500/50', laserEnabled);
+
+      if (!laserEnabled) {
+        document.getElementById('remoteLaserDot').classList.add('hidden');
+        broadcastData({ type: 'laser', active: false });
+      }
+      showToast(laserEnabled ? 'TACTICAL RETICLE ENGAGED' : 'TACTICAL RETICLE OFF');
+    }
+
+    function handlePointerLaser(clientX, clientY) {
+      if (!laserEnabled) return;
+      const rect = stageWrapper.getBoundingClientRect();
+      const xPct = ((clientX - rect.left) / rect.width) * 100;
+      const yPct = ((clientY - rect.top) / rect.height) * 100;
+      if (xPct < 0 || xPct > 100 || yPct < 0 || yPct > 100) return;
+
+      renderRemoteLaser(xPct, yPct, true);
+      broadcastData({ type: 'laser', x: xPct, y: yPct, active: true });
+    }
+
+    stageWrapper.addEventListener('mousemove', (e) => handlePointerLaser(e.clientX, e.clientY));
+    stageWrapper.addEventListener('touchmove', (e) => {
+      if (e.touches.length > 0) handlePointerLaser(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+
+    function renderRemoteLaser(xPct, yPct, active) {
+      const dot = document.getElementById('remoteLaserDot');
+      if (!active) {
+        dot.classList.add('hidden');
+        return;
+      }
+      dot.classList.remove('hidden');
+      dot.style.left = xPct + '%';
+      dot.style.top = yPct + '%';
+    }
+
+    // ==========================================
+    // AUDIO, PNG FRAME GRAB & WEBM RECORDER
+    // ==========================================
+    function toggleMuteAudio() {
+      videoEl.muted = !videoEl.muted;
+      updateMuteIcon();
+    }
+
+    function updateMuteIcon() {
+      document.getElementById('iconMuted').classList.toggle('hidden', !videoEl.muted);
+      document.getElementById('iconUnmuted').classList.toggle('hidden', videoEl.muted);
+    }
+
+    function takeScreenshot() {
+      if (!videoEl.srcObject) {
+        showToast('NO ACTIVE VIDEO FEED TO GRAB');
+        return;
+      }
+
+      // Shutter flash visual feedback
+      const shutter = document.getElementById('shutterOverlay');
+      shutter.classList.remove('hidden', 'shutter-active');
+      void shutter.offsetWidth;
+      shutter.classList.add('shutter-active');
+      setTimeout(() => shutter.classList.add('hidden'), 350);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = videoEl.videoWidth || 1920;
+      canvas.height = videoEl.videoHeight || 1080;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+
+      const link = document.createElement('a');
+      link.download = `sharescreen-frame-${Date.now()}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('PNG FRAME GRAB EXPORTED');
+    }
+
+    function toggleRecording() {
+      const stream = videoEl.srcObject;
+      if (!stream) {
+        showToast('NO ACTIVE FEED TO RECORD');
+        return;
+      }
+
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+        return;
+      }
+
+      recordedChunks = [];
+      try {
+        mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+      } catch (e) {
+        mediaRecorder = new MediaRecorder(stream);
+      }
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) recordedChunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        clearInterval(recInterval);
+        document.getElementById('recIndicator').classList.add('hidden');
+        document.getElementById('recIndicator').classList.remove('flex');
+        document.getElementById('btnRecordLabel').textContent = 'REC WEBM';
+
+        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        document.getElementById('downloadRecLink').href = url;
+        document.getElementById('recordingMetaText').textContent = `${formatTimecode(recSeconds)} // ${(blob.size / (1024 * 1024)).toFixed(2)} MB`;
+        document.getElementById('recordingResultCard').classList.remove('hidden');
+        showToast('WEBM BUFFER READY FOR EXPORT');
+      };
+
+      mediaRecorder.start();
+      recSeconds = 0;
+      document.getElementById('recTimer').textContent = '00:00:00';
+      document.getElementById('recIndicator').classList.remove('hidden');
+      document.getElementById('recIndicator').classList.add('flex');
+      document.getElementById('btnRecordLabel').textContent = 'STOP REC';
+
+      recInterval = setInterval(() => {
+        recSeconds++;
+        document.getElementById('recTimer').textContent = formatTimecode(recSeconds);
+      }, 1000);
+    }
+
+    // ==========================================
+    // UTILITIES
+    // ==========================================
+    function copyToClipboard(text, successMessage) {
+      const tempInput = document.createElement('textarea');
+      tempInput.value = text;
+      tempInput.style.position = 'fixed';
+      tempInput.style.opacity = '0';
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMessage);
+      } catch (err) {
+        showToast('CLIPBOARD ACCESS DENIED');
+      }
+      document.body.removeChild(tempInput);
+    }
+
+    function copyRoomCode() {
+      copyToClipboard(myPeerId, `CHANNEL ID COPIED [${myPeerId}]`);
+    }
+
+    function copyInviteLink() {
+      const url = `${window.location.origin}${window.location.pathname}?room=${myPeerId}`;
+      copyToClipboard(url, 'DIRECT RECEIVER URL COPIED');
+    }
+
+    function formatTimecode(totalSec) {
+      const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+      const s = String(totalSec % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      document.getElementById('toastText').textContent = msg;
+      box.classList.remove('opacity-0', 'translate-y-3');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add('opacity-0', 'translate-y-3');
+      }, 3000);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('room')) {
+        switchRole('viewer');
+      }
+      initPeer();
+    });
+  </script>
+</body>
+</html>
